@@ -38,8 +38,9 @@ export function createHUD(container) {
     container.appendChild(hud);
 
     return {
-        update(state, remainingTime = 90) {
-            hud.querySelector('#hud-points').textContent = state.score;
+        update(state, remainingTime = 90, stationNearby = false) {
+            hud.querySelector('#hud-points').textContent =
+                state.score;
 
             hud.querySelector('#hud-collected').textContent =
                 `${state.collected} / ${state.totalCollectibles}`;
@@ -61,12 +62,26 @@ export function createHUD(container) {
                 seconds <= 20
             );
 
-            hud.querySelector('#hud-message').textContent =
-                state.finished
-                    ? state.result === 'victory'
+            const message = hud.querySelector('#hud-message');
+
+            if (state.finished) {
+                message.textContent =
+                    state.result === 'victory'
                         ? '¡MISIÓN COMPLETADA!'
-                        : '¡SE ACABÓ EL TIEMPO!'
-                    : `¡Te quedan ${state.remaining} residuos!`;
+                        : '¡SE ACABÓ EL TIEMPO!';
+
+            } else if (state.allCollected && stationNearby) {
+                message.textContent =
+                    '¡PRESIONA E PARA ENTREGAR LOS RESIDUOS!';
+
+            } else if (state.allCollected) {
+                message.textContent =
+                    '¡TODOS LOS RESIDUOS RECOGIDOS! VE A LA ESTACIÓN.';
+
+            } else {
+                message.textContent =
+                    `¡Te quedan ${state.remaining} residuos!`;
+            }
         }
     };
 }

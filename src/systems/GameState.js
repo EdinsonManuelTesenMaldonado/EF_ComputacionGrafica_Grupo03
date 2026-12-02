@@ -15,12 +15,10 @@ export class GameState {
     addPoints() {
         if (this.finished) return;
 
+        if (this.collected >= this.totalCollectibles) return;
+
         this.collected++;
         this.score += this.pointsPerCollectible;
-
-        if (this.score >= this.targetScore) {
-            this.finish('victory');
-        }
     }
 
     finish(result) {
@@ -38,5 +36,9 @@ export class GameState {
         if (this.totalCollectibles === 0) return 0;
 
         return (this.collected / this.totalCollectibles) * 100;
+    }
+
+    get allCollected() {
+        return this.collected >= this.totalCollectibles;
     }
 }

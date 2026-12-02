@@ -8,14 +8,16 @@ import { addLights } from './core/lights.js';
 
 import { createEnvironment } from './world/environment.js';
 import { Robot } from './entities/Robot.js';
-import { CollisionSystem } from './systems/CollisionSystem.js';
+import { RecyclingStation } from './entities/RecyclingStation.js';
 
+import { CollisionSystem } from './systems/CollisionSystem.js';
 import { GameState } from './systems/GameState.js';
 import { TimerSystem } from './systems/TimerSystem.js';
 import { CollectionSystem } from './systems/CollectionSystem.js';
 
 import { createHUD } from './ui/hud.js';
 import { createGameOver } from './ui/gameOver.js';
+import { createMenu } from './ui/menu.js';
 
 async function initializeGame() {
     const container = document.getElementById('game-container');
@@ -33,10 +35,10 @@ async function initializeGame() {
     const obstacles = createEnvironment(scene);
 
     const collisionSystem = new CollisionSystem(
-        obstacles,
-        16,
-        1.8
-    );
+    obstacles,
+    58,
+    0.35
+);
 
     const robot = new Robot(scene);
 
@@ -54,6 +56,11 @@ async function initializeGame() {
         gameState,
         hud,
         timer
+    );
+
+    const recyclingStation = new RecyclingStation(
+        scene,
+        [0, -14]
     );
 
     hud.update(gameState, timer.remaining);
@@ -78,9 +85,21 @@ async function initializeGame() {
     const runSpeed = 8;
 
     let currentMovementAnimation = 'idle';
-    let previousTime = 0;
-    let lastDisplayedTime = 90;
-    let gameOverShown = false;
+let previousTime = 0;
+let lastDisplayedTime = 90;
+let gameOverShown = false;
+let gameStarted = false;
+
+createMenu(container, () => {
+    gameStarted = true;
+    previousTime = performance.now();
+
+    Object.keys(keys).forEach(key => {
+        keys[key] = false;
+    });
+
+    console.log('MISIÓN INICIADA');
+});
 
     function animate(time) {
         requestAnimationFrame(animate);
@@ -90,20 +109,18 @@ async function initializeGame() {
             : 0;
 
         previousTime = time;
-
+if (!gameStarted) {
+    robot.update(delta);
+    updateCamera(camera, robot.object, delta);
+    renderer.render(scene, camera);
+    return;
+}
         if (!gameState.finished) {
             timer.update(delta);
 
             if (timer.finished) {
                 gameState.finish('defeat');
             }
-        }
-
-        const displayedTime = Math.ceil(timer.remaining);
-
-        if (displayedTime !== lastDisplayedTime) {
-            lastDisplayedTime = displayedTime;
-            hud.update(gameState, timer.remaining);
         }
 
         if (!gameState.finished) {
@@ -166,6 +183,14 @@ async function initializeGame() {
             }
 
             collectionSystem.update(delta);
+
+            recyclingStation.update(robot.position);
+
+            if (keys['e']) {
+                recyclingStation.interact(gameState);
+                keys['e'] = false;
+            }
+
         } else if (currentMovementAnimation !== 'idle') {
             robot.playAnimation('idle');
             currentMovementAnimation = 'idle';
@@ -175,12 +200,25 @@ async function initializeGame() {
 
         updateCamera(camera, robot.object, delta);
 
+        hud.update(
+            gameState,
+            timer.remaining,
+            recyclingStation.nearby
+        );
+
         renderer.render(scene, camera);
+
+        const displayedTime = Math.ceil(timer.remaining);
+
+        if (displayedTime !== lastDisplayedTime) {
+            lastDisplayedTime = displayedTime;
+        }
 
         if (gameState.finished && !gameOverShown) {
             gameOverShown = true;
 
             hud.update(gameState, timer.remaining);
+
             gameOver.show(gameState);
 
             console.log(
@@ -208,9 +246,11 @@ async function initializeGame() {
     console.log('ECORUTA 3D INICIADO');
     console.log('CONTROLES: WASD / FLECHAS');
     console.log('SHIFT: CORRER');
+    console.log('E: ENTREGAR RESIDUOS');
     console.log('COLISIONES: ACTIVADAS');
     console.log('RECOLECCIÓN: ACTIVADA');
     console.log('TEMPORIZADOR: 90 SEGUNDOS');
+    console.log('ESTACIÓN DE RECICLAJE: ACTIVADA');
     console.log('CÁMARA: ISOMÉTRICA');
 }
 
