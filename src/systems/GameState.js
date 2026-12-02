@@ -7,7 +7,9 @@ export class GameState {
         this.score = 0;
         this.collected = 0;
         this.targetScore = totalCollectibles * pointsPerCollectible;
+
         this.finished = false;
+        this.result = null;
     }
 
     addPoints() {
@@ -17,8 +19,15 @@ export class GameState {
         this.score += this.pointsPerCollectible;
 
         if (this.score >= this.targetScore) {
-            this.finished = true;
+            this.finish('victory');
         }
+    }
+
+    finish(result) {
+        if (this.finished) return;
+
+        this.finished = true;
+        this.result = result;
     }
 
     get remaining() {
@@ -26,6 +35,8 @@ export class GameState {
     }
 
     get progress() {
+        if (this.totalCollectibles === 0) return 0;
+
         return (this.collected / this.totalCollectibles) * 100;
     }
 }

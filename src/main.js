@@ -11,8 +11,11 @@ import { Robot } from './entities/Robot.js';
 import { CollisionSystem } from './systems/CollisionSystem.js';
 
 import { GameState } from './systems/GameState.js';
+import { TimerSystem } from './systems/TimerSystem.js';
 import { CollectionSystem } from './systems/CollectionSystem.js';
+
 import { createHUD } from './ui/hud.js';
+import { createGameOver } from './ui/gameOver.js';
 
 async function initializeGame() {
     const container = document.getElementById('game-container');
@@ -40,16 +43,20 @@ async function initializeGame() {
     await robot.load();
 
     const gameState = new GameState(10, 10);
+    const timer = new TimerSystem(90);
+
     const hud = createHUD(container);
+    const gameOver = createGameOver(container);
 
     const collectionSystem = new CollectionSystem(
         scene,
         robot,
         gameState,
-        hud
+        hud,
+        timer
     );
 
-    hud.update(gameState);
+    hud.update(gameState, timer.remaining);
 
     const keys = {};
 
@@ -72,6 +79,8 @@ async function initializeGame() {
 
     let currentMovementAnimation = 'idle';
     let previousTime = 0;
+    let lastDisplayedTime = 90;
+    let gameOverShown = false;
 
     function animate(time) {
         requestAnimationFrame(animate);
@@ -82,77 +91,112 @@ async function initializeGame() {
 
         previousTime = time;
 
-        let x = 0;
-        let z = 0;
+        if (!gameState.finished) {
+            timer.update(delta);
 
-        if (keys['w'] || keys['arrowup']) z -= 1;
-        if (keys['s'] || keys['arrowdown']) z += 1;
-        if (keys['a'] || keys['arrowleft']) x -= 1;
-        if (keys['d'] || keys['arrowright']) x += 1;
+            if (timer.finished) {
+                gameState.finish('defeat');
+            }
+        }
 
-        if (x !== 0 || z !== 0) {
-            const length = Math.hypot(x, z);
+        const displayedTime = Math.ceil(timer.remaining);
 
-            x /= length;
-            z /= length;
+        if (displayedTime !== lastDisplayedTime) {
+            lastDisplayedTime = displayedTime;
+            hud.update(gameState, timer.remaining);
+        }
 
-            const running = Boolean(keys['shift']);
+        if (!gameState.finished) {
+            let x = 0;
+            let z = 0;
 
-            const movementSpeed = running
-                ? runSpeed
-                : speed;
+            if (keys['w'] || keys['arrowup']) z -= 1;
+            if (keys['s'] || keys['arrowdown']) z += 1;
+            if (keys['a'] || keys['arrowleft']) x -= 1;
+            if (keys['d'] || keys['arrowright']) x += 1;
 
-            const moveX = x * movementSpeed * delta;
-            const moveZ = z * movementSpeed * delta;
+            if (x !== 0 || z !== 0) {
+                const length = Math.hypot(x, z);
 
-            const position = robot.position;
+                x /= length;
+                z /= length;
 
-            const nextX = position.x + moveX;
-            const nextZ = position.z + moveZ;
+                const running = Boolean(keys['shift']);
 
-            if (!collisionSystem.isBlocked(nextX, nextZ)) {
-                position.x = nextX;
-                position.z = nextZ;
-            } else {
-                if (!collisionSystem.isBlocked(nextX, position.z)) {
+                const movementSpeed = running
+                    ? runSpeed
+                    : speed;
+
+                const moveX = x * movementSpeed * delta;
+                const moveZ = z * movementSpeed * delta;
+
+                const position = robot.position;
+
+                const nextX = position.x + moveX;
+                const nextZ = position.z + moveZ;
+
+                if (!collisionSystem.isBlocked(nextX, nextZ)) {
                     position.x = nextX;
-                }
-
-                if (!collisionSystem.isBlocked(position.x, nextZ)) {
                     position.z = nextZ;
+                } else {
+                    if (!collisionSystem.isBlocked(nextX, position.z)) {
+                        position.x = nextX;
+                    }
+
+                    if (!collisionSystem.isBlocked(position.x, nextZ)) {
+                        position.z = nextZ;
+                    }
+                }
+
+                robot.object.rotation.y = Math.atan2(x, z);
+
+                const nextAnimation = running
+                    ? 'running'
+                    : 'walking';
+
+                if (currentMovementAnimation !== nextAnimation) {
+                    robot.playAnimation(nextAnimation);
+                    currentMovementAnimation = nextAnimation;
+                }
+            } else {
+                if (currentMovementAnimation !== 'idle') {
+                    robot.playAnimation('idle');
+                    currentMovementAnimation = 'idle';
                 }
             }
 
-            robot.object.rotation.y = Math.atan2(x, z);
-
-            const nextAnimation = running
-                ? 'running'
-                : 'walking';
-
-            if (currentMovementAnimation !== nextAnimation) {
-                robot.playAnimation(nextAnimation);
-                currentMovementAnimation = nextAnimation;
-            }
-        } else {
-            if (currentMovementAnimation !== 'idle') {
-                robot.playAnimation('idle');
-                currentMovementAnimation = 'idle';
-            }
+            collectionSystem.update(delta);
+        } else if (currentMovementAnimation !== 'idle') {
+            robot.playAnimation('idle');
+            currentMovementAnimation = 'idle';
         }
 
         robot.update(delta);
 
-        collectionSystem.update(delta);
-
         updateCamera(camera, robot.object, delta);
 
         renderer.render(scene, camera);
+
+        if (gameState.finished && !gameOverShown) {
+            gameOverShown = true;
+
+            hud.update(gameState, timer.remaining);
+            gameOver.show(gameState);
+
+            console.log(
+                gameState.result === 'victory'
+                    ? 'VICTORIA: PARQUE LIMPIO'
+                    : 'DERROTA: TIEMPO AGOTADO'
+            );
+
+            console.log(`PUNTUACIÓN FINAL: ${gameState.score}`);
+        }
     }
 
     requestAnimationFrame(animate);
 
     window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.aspect = container.clientWidth / container.clientHeight;
         camera.updateProjectionMatrix();
 
         renderer.setSize(
@@ -166,7 +210,8 @@ async function initializeGame() {
     console.log('SHIFT: CORRER');
     console.log('COLISIONES: ACTIVADAS');
     console.log('RECOLECCIÓN: ACTIVADA');
-    console.log('CÁMARA: CENITAL CON SEGUIMIENTO');
+    console.log('TEMPORIZADOR: 90 SEGUNDOS');
+    console.log('CÁMARA: ISOMÉTRICA');
 }
 
 initializeGame().catch(error => {

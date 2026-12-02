@@ -47,6 +47,8 @@ export class CollectionSystem {
     }
 
     update(delta) {
+        if (this.gameState.finished) return;
+
         const robotPosition = this.robot.position;
 
         if (!robotPosition) return;
@@ -67,11 +69,16 @@ export class CollectionSystem {
                 this.collectibles.splice(i, 1);
 
                 this.gameState.addPoints();
+
                 this.hud.update(this.gameState);
 
                 console.log(
                     `RESIDUO RECOGIDO: ${this.gameState.collected}/10 | PUNTOS: ${this.gameState.score}`
                 );
+
+                if (this.gameState.finished) {
+                    break;
+                }
             }
         }
     }
